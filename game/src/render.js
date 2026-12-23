@@ -188,10 +188,20 @@ export function drawKart(ctx, cx, baseY, w, racer, opts = {}) {
   ctx.fillStyle = 'rgba(0,0,0,0.42)';
   ctx.beginPath(); ctx.ellipse(0, -h * 0.015, w * 0.52, h * 0.09, 0, 0, 6.29); ctx.fill();
   if (opts.smoke) {
-    ctx.fillStyle = 'rgba(240,240,255,0.55)';
+    // v2: fat drift smoke + orange spark spray off both rear tires.
     for (const s of [-1, 1]) {
-      ctx.beginPath(); ctx.arc(s * w * 0.42, -h * 0.08, w * 0.13, 0, 6.29); ctx.fill();
-      ctx.beginPath(); ctx.arc(s * w * 0.55, -h * 0.16, w * 0.09, 0, 6.29); ctx.fill();
+      ctx.fillStyle = 'rgba(240,240,255,0.62)';
+      ctx.beginPath(); ctx.arc(s * w * 0.44, -h * 0.06, w * 0.19, 0, 6.29); ctx.fill();
+      ctx.beginPath(); ctx.arc(s * w * 0.62, -h * 0.14, w * 0.14, 0, 6.29); ctx.fill();
+      ctx.beginPath(); ctx.arc(s * w * 0.76, -h * 0.22, w * 0.10, 0, 6.29); ctx.fill();
+      for (let i = 0; i < 9; i++) {
+        const a = -0.4 - i * 0.16;
+        const d = w * (0.52 + (i % 3) * 0.13);
+        ctx.fillStyle = i % 2 ? '#ff9a1a' : '#ffe45c';
+        ctx.beginPath();
+        ctx.arc(s * Math.cos(a) * d, -h * 0.10 + Math.sin(a) * d * 0.5, Math.max(2, w * 0.016), 0, 6.29);
+        ctx.fill();
+      }
     }
   }
   // Exhaust flames behind the kart.
@@ -282,15 +292,21 @@ export function drawKart(ctx, cx, baseY, w, racer, opts = {}) {
   ctx.lineWidth = Math.max(1.5, w * 0.01);
   ctx.beginPath(); ctx.arc(0, -h * 0.82, helmetR, 0, 6.29); ctx.stroke();
   ctx.restore();
-  if (opts.label && w > 86) {
-    const label = racer.name;
-    ctx.font = `900 ${Math.max(13, w * 0.11)}px Arial, sans-serif`;
-    const tw = ctx.measureText(label).width + 18;
-    const ly = baseY - h - 22;
-    ctx.fillStyle = racer.isPlayer ? '#ffcf3f' : 'rgba(14,7,38,0.82)';
-    roundRect(ctx, cx - tw / 2, ly - 13, tw, 26, 13);
+  if (opts.label && w > 58) {
+    // v2: position plate — rank number in the racer's color + name,
+    // readable at screenshot size even for mid-pack rivals.
+    const label = `${opts.position || racer.number} ${racer.name}`;
+    const fs = Math.max(14, w * 0.13);
+    ctx.font = `900 ${fs}px Arial, sans-serif`;
+    const tw = ctx.measureText(label).width + 22;
+    const ly = baseY - h - 24;
+    ctx.fillStyle = racer.isPlayer ? '#ffcf3f' : 'rgba(14,7,38,0.88)';
+    roundRect(ctx, cx - tw / 2, ly - 15, tw, 30, 15);
     ctx.fill();
-    text(ctx, label, cx, ly + 1, Math.max(13, w * 0.11), racer.isPlayer ? '#160a33' : '#ffffff');
+    ctx.strokeStyle = racer.color;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    text(ctx, label, cx, ly + 1, fs, racer.isPlayer ? '#160a33' : '#ffffff');
   }
 }
 
@@ -509,6 +525,10 @@ export function renderRace(ctx, state, time) {
   const playerY = lerp(playerSeg.p1.world.y, playerSeg.p2.world.y, playerPct);
   drawBackground(ctx, state, time);
 
+  // v2: live race position per racer for the name plates.
+  [...state.racers]
+    .sort((a, b) => (b.lap - a.lap) || (b.z - a.z))
+    .forEach((r, i) => { r._pos = i + 1; });
   for (const seg of segments) seg.cars.length = 0;
   for (const rival of state.racers) {
     if (rival.isPlayer) continue;
@@ -550,12 +570,13 @@ export function renderRace(ctx, state, time) {
       const spriteScale = scale; // world units to screen via W/2 below
       const destX = seg.p1.screen.x + spriteScale * car.racer.offset * ROAD_W * W / 2;
       const destY = seg.p1.screen.y;
-      const kartW = spriteScale * 470 * W / 2;
+      const kartW = spriteScale * 575 * W / 2; // v2: rivals read bigger
       if (kartW < 9) continue;
       ctx.save();
       ctx.beginPath(); ctx.rect(0, 0, W, seg.clip); ctx.clip();
       drawKart(ctx, destX, destY, kartW, car.racer, {
-        label: kartW > 105,
+        label: kartW > 62,
+        position: car.racer._pos,
         spin: car.racer.spin > 0 ? time : 0,
         smoke: car.racer.spin > 0,
         flames: car.racer.spin <= 0 && car.racer.speed > MAX_SPEED * 0.93,
@@ -596,10 +617,44 @@ function drawPlayerKart(ctx, state, time) {
   }
 }
 function drawEffects(ctx, state, time) {
+  // v2: festival fireworks fill the night sky in every shot.
+  const bursts = [
+    [0.16, 0.16, '#ff2e88'], [0.84, 0.13, '#19e3ff'], [0.62, 0.24, '#ffe45c'],
+    [0.34, 0.30, '#7CFC6b'], [0.94, 0.34, '#ff7a1a'],
+  ];
+  ctx.save();
+  ctx.lineCap = 'round';
+  bursts.forEach(([bx, by, color], bi) => {
+    const cx = bx * W;
+    const cy = by * H;
+    const R = 52 + (bi % 3) * 22;
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = 0.85;
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * 6.283 + bi;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * R * 0.45, cy + Math.sin(a) * R * 0.45);
+      ctx.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(a) * R * 1.08, cy + Math.sin(a) * R * 1.08, 2.6, 0, 6.29);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(cx, cy, 5, 0, 6.29); ctx.fill();
+  });
+  ctx.restore();
   for (const s of state.sparks) {
     ctx.fillStyle = s.color;
     ctx.beginPath();
-    ctx.arc(s.x * W, s.y * H, 3.2, 0, 6.29);
+    ctx.arc(s.x * W, s.y * H, 4.6, 0, 6.29);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.beginPath();
+    ctx.arc(s.x * W, s.y * H, 1.8, 0, 6.29);
     ctx.fill();
   }
   for (const c of state.confetti) {

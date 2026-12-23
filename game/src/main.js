@@ -62,9 +62,9 @@ function placeRacer(index, segIndex, offset, lap, started = true) {
 }
 function addSparks() {
   const rand = seededRandom(99);
-  for (let i = 0; i < 46; i++) {
+  for (let i = 0; i < 96; i++) {
     state.sparks.push({
-      x: 0.38 + rand() * 0.24, y: 0.86 + rand() * 0.12,
+      x: 0.30 + rand() * 0.40, y: 0.80 + rand() * 0.18,
       vx: 0, vy: 0, life: 1,
       color: ['#ffe45c', '#ff9a1a', '#19e3ff'][i % 3],
     });
@@ -96,6 +96,15 @@ function setupShot(name) {
     state.banner = '🔥 DRIFT BOOST READY!';
     state.bannerUntil = 999;
     addSparks();
+    // v2: confetti over the cover straight so no sky sits empty.
+    const rand = seededRandom(31);
+    const colors = ['#ff2e88', '#19e3ff', '#ffe45c', '#7CFC6b', '#ff7a1a', '#ffffff'];
+    for (let i = 0; i < 130; i++) {
+      state.confetti.push({
+        x: rand(), y: rand() * 0.55, vx: 0, vy: 0,
+        rot: rand() * 6.28, color: colors[i % colors.length],
+      });
+    }
   } else if (name === 'grid') {
     // The full 8-kart starting grid under the arch, countdown lights lit.
     placeRacer(0, 2, 0.42, 1, false);
